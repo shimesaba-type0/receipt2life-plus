@@ -132,7 +132,7 @@ receipt2life/
 | created_at | TEXT NOT NULL | |
 
 **categories**: id, name(UNIQUE), group_name(集計用の大分類)。初期データは seed で入れる(例: 食費、日用品、交通・チャージ、娯楽、その他)
-**accounts**: id, name(UNIQUE)。現金、カード、Suica程度のラベル。残高は持たない
+**accounts**: id, name(UNIQUE)。現金、カード、Suica程度のラベル。残高は任意(AI で登録した口座だけ。第13節「口座の残高」)
 **events**: id, start_date, end_date(単日はNULL), title, note, color(red / orange / green / blue / purple のいずれか。色コードはUI側)
 **attachments**: id, r2_key, date, transaction_id, event_id, caption, created_at。date、transaction_id、event_id のうち1つ以上を持つ
 **venues**(会場。migration 0010): id, name(UNIQUE。完全一致), created_at
@@ -621,3 +621,12 @@ backup/
 - バックアップは `seat_record` に `work_rating` を足す(古い形式の行も読める)
 
 - 席の評価は、星(作品の評価)と見分けるため、椅子のアイコン(5つのうち評価の数だけ濃く)で出す。日ページの記録・フォームのボタン・映画の詳細が対象。作品の評価は星のまま
+
+### 口座の残高(AI で登録した口座だけ)
+- ユーザー指示: 残高を出すのは、チャージして使う口座など、**指定した口座だけ**。登録は AI(MCP)から。レシートは日付の順に登録するとは限らない。表示は支払方法のページと、AI から見られること。これに合わせ、第6節の「accounts は残高を持たない」を、「残高は任意(AI で登録した口座だけ)」に変える
+- 持ち方: `accounts.balance`(円)と `balance_as_of`(日付)。どちらも任意(migration 0031、追加のみ)。**今の残高 = 登録した残高 − `balance_as_of` より後の日付の支出の合計**。支出は登録の順番ではなく日付で数えるので、古い日付のレシートをあとから登録しても残高は変わらない(その日までは残高に反映済みとみなす)。`balance_as_of` と同じ日の支出も反映済みとして引かない(その日の終わりの残高)
+- 暫定: チャージ・入金は記録しない。チャージしたら、実際の残高で `set_account_balance` を登録し直す(上書き)。`balance: null` で登録をやめる。`as_of` の省略は今日(日本時間)で、未来は不可。残高は負の値も許す(使いすぎの確認用)。残高の金額は AI が推測せず、利用者に確認して登録する
+- MCP は `list_accounts`(残高つきの一覧)と `set_account_balance`(46個になる)。API は `GET /api/accounts` の各口座に `balance`(なければ `null`)を足しただけで、書き込みの API は作らない(登録は AI だけ)。`list_categories` の `accounts`(名前の配列)は変えない
+- 画面: 支払方法のページの行に、「残高 ¥…」と計算のもと(「○日の残高 ¥… から、その後の支出 ¥…(n件)を引いた額」)を出す。ホームには出さない
+- 名前の変更では残高が残る。口座を削除すると、その口座の残高も消える(付け替え先の残高は変わらない)
+- バックアップ: JSONL に `account` の行(残高を登録した口座だけ。`name`・`balance`・`balance_as_of`)。読み込みは、口座が無ければ作り、残高が未登録の口座には入れる。すでに残高がある口座はスキップ(上書きしない)

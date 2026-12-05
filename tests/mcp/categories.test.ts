@@ -27,7 +27,7 @@ describe("MCP のカテゴリ管理", () => {
     const names = tools.map((t) => t.name);
     expect(names).toEqual(expect.arrayContaining(["add_category", "update_category", "delete_category", "rename_group", "list_categories"]));
     // 15個 + カテゴリ管理の4つ + 口座管理の3つ
-    expect(tools).toHaveLength(44);
+    expect(tools).toHaveLength(46);
     const get = (n: string) => tools.find((t) => t.name === n)!.description;
     expect(get("add_category")).toContain("大分類");
     expect(get("add_category")).toContain("add_transactions");
@@ -134,5 +134,18 @@ describe("MCP の口座管理", () => {
     expect((await callTool("delete_account", { name: "なし" })).body.result.isError).toBe(true);
     const tx = await callTool("add_transactions", { transactions: [{ amount: 300, merchant: "A店", category: "食費", account: "未登録" }] });
     expect(tx.body.result.isError).toBe(true);
+  });
+});
+
+describe("MCP 口座の残高(list_accounts / set_account_balance)", () => {
+  it("残高を登録すると、list_accounts に今の残高が出る。支出を足すと減る", async () => {
+    const set = text(await callTool("set_account_balance", { name: "Suica", balance: 3000, as_of: "2026-10-01" }));
+    expect(set).toMatchObject({ ok: true, account: { name: "Suica", balance: { amount: 3000, current: 3000 } } });
+    await callTool("add_transactions", { transactions: [{ date: "2026-10-02", amount: 400, merchant: "駅", category: "食費", account: "Suica" }] });
+    const list = text(await callTool("list_accounts", {}));
+    expect(list.accounts.find((a: { name: string }) => a.name === "Suica")).toMatchObject({ usage: 1, balance: { current: 2600, spent_since: 400, spent_since_count: 1 } });
+    expect(list.accounts.find((a: { name: string }) => a.name === "現金").balance).toBeNull();
+    const bad = await callTool("set_account_balance", { name: "ない", balance: 1 });
+    expect(bad.body.result.isError).toBe(true);
   });
 });

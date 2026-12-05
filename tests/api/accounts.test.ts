@@ -19,9 +19,9 @@ describe("GET /api/accounts", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("private, no-store");
     expect((await json(res)).accounts).toEqual([
-      { name: "現金", usage: 0 },
-      { name: "カード", usage: 1 },
-      { name: "Suica", usage: 0 },
+      { name: "現金", usage: 0, balance: null },
+      { name: "カード", usage: 1, balance: null },
+      { name: "Suica", usage: 0, balance: null },
     ]);
     expect((await json(await call("/api/categories"))).accounts).toEqual(["現金", "カード", "Suica"]);
   });
@@ -82,6 +82,6 @@ describe("DELETE /api/accounts/:name", () => {
     expect(await json(refused)).toMatchObject({ ok: false, errors: [{ field: "move_to" }] });
     const ok = await send("DELETE", `/api/accounts/${enc("カード")}?move_to=${enc("現金")}`);
     expect(await json(ok)).toMatchObject({ ok: true, moved: 1, move_to: "現金" });
-    expect((await json(await call("/api/accounts"))).accounts[0]).toEqual({ name: "現金", usage: 1 });
+    expect((await json(await call("/api/accounts"))).accounts[0]).toEqual({ name: "現金", usage: 1, balance: null });
   });
 });

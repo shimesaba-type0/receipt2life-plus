@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { AccountView } from "../../src/api/contract";
 import { MAX_ACCOUNT_NAME, accountMoveTargets, checkAccountRename, checkNewAccount, defaultAccountMoveTarget, needsOtherAccount } from "../../ui/src/pages/accountsLogic";
 
-const acc = (name: string, usage = 0): AccountView => ({ name, usage });
+const acc = (name: string, usage = 0): AccountView => ({ name, usage, balance: null });
 const sample = [acc("現金", 2), acc("カード"), acc("Suica", 1)];
 
 describe("checkNewAccount", () => {
