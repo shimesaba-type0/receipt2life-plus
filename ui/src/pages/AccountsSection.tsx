@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { AccountView, ApiResult } from "../../../src/api/contract";
 import { addAccount, deleteAccount, getAccounts, updateAccount } from "../api";
-import { accountMoveTargets, checkAccountRename, checkNewAccount, defaultAccountMoveTarget, needsOtherAccount } from "./accountsLogic";
+import { accountMoveTargets, balanceLabel, balanceNote, checkAccountRename, checkNewAccount, defaultAccountMoveTarget, needsOtherAccount } from "./accountsLogic";
 import { errorText, usageLabel } from "./categoriesLogic";
 
 // いま開いているフォーム(同時に1つだけ)
@@ -76,7 +76,7 @@ export function AccountsSection() {
           登録されている支払方法
         </h2>
       </header>
-      <p class="muted cat__hint">現金・カードなど、支出の支払方法です。AI(Claude など)が登録するときは、ここにある名前から選びます。</p>
+      <p class="muted cat__hint">現金・カードなど、支出の支払方法です。AI(Claude など)が登録するときは、ここにある名前から選びます。チャージして使うものは、AI に頼むと残高も登録できます。</p>
 
       {notice && (
         <p class="cat__notice" role="status">
@@ -115,7 +115,15 @@ export function AccountsSection() {
                     />
                   ) : (
                     <>
-                      <span class="cat__name">{a.name}</span>
+                      <span class="cat__name">
+                        {a.name}
+                        {balanceLabel(a) && (
+                          <span class="cat__balance">
+                            <strong class="num">{balanceLabel(a)}</strong>
+                            <small class="muted">{balanceNote(a)}</small>
+                          </span>
+                        )}
+                      </span>
                       <span class={`cat__usage num${a.usage === 0 ? " is-zero" : ""}`}>{usageLabel(a.usage)}</span>
                       <button type="button" class="cat__link" aria-label={`支払方法「${a.name}」を編集`} onClick={() => open({ kind: "edit", name: a.name })}>
                         編集

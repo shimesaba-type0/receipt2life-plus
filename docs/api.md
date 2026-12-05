@@ -25,7 +25,7 @@ Web UI(`ui/`)と、Worker の `/api/*`(`src/api/`)の取り決めです。型は
 | `GET /api/categories` | `CategoriesData`: カテゴリ(`name`=サブカテゴリ、`group_name`=大分類、`icon`=アイコンのキー(未設定は `null`)、`usage`=使っている取引と明細の行の件数。大分類ごと・追加順)と口座名(`accounts: string[]`。口座の件数つきの一覧は `GET /api/accounts`) |
 | `GET /api/deductions?from=&to=` | `DeductionsData`: 確定申告の参考。税金の控除用フラグ(`self_medication` / `medical`)が付いた支出の合計と件数(`self_medication`、`medical.including_transport` / `excluding_transport` / `transport`)。交通費は大分類が `transport_group`(「交通」)のカテゴリの支出。控除の判定はしない |
 | `GET /api/tax-summary?from=&to=&group_by=` | `TaxSummaryData`: 税率別(`group_by=rate`。既定)または月別×税率別(`group_by=month`)の税額の合計。下の「税率と税の内訳」 |
-| `GET /api/accounts` | `AccountsData`: 口座(支払方法)の一覧(`accounts: {name, usage}[]`。`usage`=使っている取引の件数。追加順) |
+| `GET /api/accounts` | `AccountsData`: 口座(支払方法)の一覧(`accounts: {name, usage, balance}[]`。`usage`=使っている取引の件数。`balance`=AI で残高を登録した口座だけ `{amount, as_of, current, spent_since, spent_since_count}`、なければ `null`。追加順) |
 
 ## 取引
 
