@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { todayJst } from "../core/dates";
+import { MAX_BALANCE } from "../core/accounts";
+import { isRealDate, todayJst } from "../core/dates";
 import { needsReview } from "../core/items";
 import { RECEIPT_DETAIL_KEYS } from "../core/receipt-details";
 import { insertTaxLineStatements, loadTaxLines, toStoredTaxLines } from "../core/tax-lines";
@@ -113,6 +114,10 @@ const EXPORT_TABLES: TableSpec[] = [
   {
     sql: `SELECT 'favorite_series' AS type, series AS id, series, created_at FROM favorite_series WHERE series > ? ORDER BY series LIMIT ?`,
   },
+  // 口座の残高(残高を登録した口座だけ)。id は口座名
+  {
+    sql: `SELECT 'account' AS type, name AS id, name, balance, balance_as_of FROM accounts WHERE balance IS NOT NULL AND name > ? ORDER BY name LIMIT ?`,
+  },
   // サブスク・保険などの固定費(別枠)。active は true / false で出す
   {
     sql: `SELECT 'subscription' AS type, id, name, kind, amount, period, currency, foreign_amount_minor / 100.0 AS foreign_amount, exchange_rate, previous_foreign_minor / 100.0 AS previous_foreign_amount, billing_month, billing_day, previous_amount, amount_changed_on, price_checked_on, url, note, active, created_at, updated_at
@@ -185,7 +190,7 @@ export interface ImportOptions {
   now?: Date;
 }
 
-const RECORD_TYPES = ["event", "transaction", "item", "attachment", "link", "screen", "seat_record", "book", "favorite_series", "subscription"] as const;
+const RECORD_TYPES = ["event", "transaction", "item", "attachment", "link", "screen", "seat_record", "book", "favorite_series", "account", "subscription"] as const;
 type RecordType = (typeof RECORD_TYPES)[number];
 
 interface Entry {
@@ -1006,6 +1011,39 @@ const favoriteSeriesSchema = z.strictObject({
   created_at: timestampField.optional(),
 });
 
+// 口座の残高: 口座は名前で指す。口座が無ければ作り、残高が未登録の口座には入れる。すでに残高がある口座はスキップ(上書きしない)
+const accountBalanceSchema = z.strictObject({
+  id: z.string().optional(),
+  name: z.string().trim().min(1, "空にできません").max(30, "30文字以内にしてください"),
+  balance: z.number().int("整数(円)にしてください").min(-MAX_BALANCE, "絶対値が大きすぎます").max(MAX_BALANCE, "絶対値が大きすぎます"),
+  balance_as_of: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "YYYY-MM-DD の形式にしてください").refine(isRealDate, "実在する日付にしてください"),
+});
+
+async function importAccountBalances(db: D1Database, entries: Entry[], report: Report): Promise<void> {
+  if (entries.length === 0) return;
+  const seen = new Set<string>();
+  const pending: Pending[] = [];
+  for (const entry of entries) {
+    const r = accountBalanceSchema.safeParse(entry.record);
+    if (!r.success) {
+      report(entry, { status: "error", message: joinMessages(toFieldErrors(r.error)) });
+      continue;
+    }
+    const { name, balance, balance_as_of: asOf } = r.data;
+    const row = await db.prepare("SELECT id, balance FROM accounts WHERE name = ?").bind(name).first<{ id: string; balance: number | null }>();
+    if (seen.has(name) || (row && row.balance !== null)) {
+      report(entry, { status: "skipped_exists", id: name, message: `口座「${name}」は、残高がすでに登録されているためスキップしました` });
+      continue;
+    }
+    seen.add(name);
+    const statements = row
+      ? [db.prepare("UPDATE accounts SET balance = ?, balance_as_of = ? WHERE id = ?").bind(balance, asOf, row.id)]
+      : [db.prepare("INSERT INTO accounts (id, name, balance, balance_as_of) VALUES (?, ?, ?, ?)").bind(`acc_${crypto.randomUUID()}`, name, balance, asOf)];
+    pending.push({ entry, id: name, statements });
+  }
+  await insertAll(db, pending, report);
+}
+
 async function importFavoriteSeries(db: D1Database, entries: Entry[], report: Report, nowIso: string): Promise<void> {
   if (entries.length === 0) return;
   const seen = new Set<string>();
@@ -1131,7 +1169,7 @@ export async function importRecords(db: D1Database, text: string, options: Impor
     results[entry.index] = { line: entry.line, type: entry.type, ...result };
   };
 
-  const byType: Record<RecordType, Entry[]> = { event: [], transaction: [], item: [], attachment: [], link: [], screen: [], seat_record: [], book: [], favorite_series: [], subscription: [] };
+  const byType: Record<RecordType, Entry[]> = { event: [], transaction: [], item: [], attachment: [], link: [], screen: [], seat_record: [], book: [], favorite_series: [], account: [], subscription: [] };
   for (const entry of entries) {
     if (entry.parseError) {
       report(entry, { status: "error", message: entry.parseError });
@@ -1167,6 +1205,7 @@ export async function importRecords(db: D1Database, text: string, options: Impor
   await importSeatRecords(db, byType.seat_record, report, nowIso);
   await importBooks(db, byType.book, report, nowIso);
   await importFavoriteSeries(db, byType.favorite_series, report, nowIso);
+  await importAccountBalances(db, byType.account, report);
   await importSubscriptions(db, byType.subscription, report, nowIso);
 
   const summary: ImportSummary = { total: results.length, ok: 0, skipped: 0, errors: 0 };

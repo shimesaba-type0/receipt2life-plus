@@ -328,9 +328,21 @@ export interface CategoryDeleted {
 
 // GET /api/accounts(口座の管理画面用。GET /api/categories の accounts は名前だけの string[] のまま)
 // accounts は追加順。usage はその口座を使っている取引の件数
+export interface AccountBalance {
+  // 登録した残高(円)と、その日付(その日までの支出は反映済み)
+  amount: number;
+  as_of: string;
+  // 今の残高 = 登録した残高 − as_of より後の日付の支出の合計
+  current: number;
+  spent_since: number;
+  spent_since_count: number;
+}
+
 export interface AccountView {
   name: string;
   usage: number;
+  // 残高を登録した口座だけ(AI で登録)。なければ null
+  balance: AccountBalance | null;
 }
 
 export interface AccountsData {

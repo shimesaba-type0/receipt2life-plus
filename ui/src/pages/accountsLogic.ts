@@ -1,6 +1,7 @@
 // 支払方法(口座)の管理の純粋な部分(DOMに触れない。テストする)
 // 上限と規則はサーバー(src/core/accounts.ts)と同じ。名前の検査はカテゴリ画面と共通
 import type { AccountView } from "../../../src/api/contract";
+import { formatYen } from "../format";
 import { MAX_CATEGORY_NAME, validateName, type NameCheck } from "./categoriesLogic";
 
 export const MAX_ACCOUNT_NAME = MAX_CATEGORY_NAME;
@@ -33,3 +34,16 @@ export const needsOtherAccount = (accounts: AccountView[], name: string): boolea
   const usage = accounts.find((a) => a.name === name)?.usage ?? 0;
   return usage > 0 && accountMoveTargets(accounts, name).length === 0;
 };
+
+// 残高の表示(AI で残高を登録した口座だけ。なければ null)
+export function balanceLabel(a: Pick<AccountView, "balance">): string | null {
+  return a.balance ? `残高 ${formatYen(a.balance.current)}` : null;
+}
+
+// 残高の計算のもと(例「2026-12-01 の残高 ¥3,000 から、その後の支出 ¥500(2件)を引いた額」)。登録した日以降に支出がなければ、日付だけ
+export function balanceNote(a: Pick<AccountView, "balance">): string | null {
+  const b = a.balance;
+  if (!b) return null;
+  const base = `${b.as_of} の残高 ${formatYen(b.amount)}`;
+  return b.spent_since_count > 0 ? `${base} から、その後の支出 ${formatYen(b.spent_since)}(${b.spent_since_count}件)を引いた額` : `${base}(その後の支出はありません)`;
+}
